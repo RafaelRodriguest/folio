@@ -1,4 +1,5 @@
 import QtQuick
+import QtQuick.Controls
 import QtQuick.Layouts
 
 // The breadcrumb path from the left edge; its folders take dropped
@@ -132,10 +133,11 @@ Rectangle {
             font.pixelSize: Math.round(14 * theme.textScale)
             placeholderText: qsTr("A folder, or a server's address like sftp://host/")
             property string previousText: ""
-            property bool removingLineBreaks: false
+            property bool skipLineBreakCleanup: false
+            property Menu editMenu
             onTextChanged: previousText = text
             onTextEdited: {
-                if (removingLineBreaks)
+                if (skipLineBreakCleanup)
                     return
                 // Qt emits textEdited before textChanged. Keep the original path outside this edit.
                 const end = cursorPosition
@@ -149,18 +151,94 @@ Rectangle {
                 let match = breaks.exec(inserted)
                 if (!match)
                     return
-                removingLineBreaks = true
+                skipLineBreakCleanup = true
                 while (match) {
                     const position = start + match.index - removed
                     remove(position, position + match[0].length)
                     removed += match[0].length
                     match = breaks.exec(inserted)
                 }
-                removingLineBreaks = false
+                skipLineBreakCleanup = false
             }
             onAccepted: {
                 if (backend.goTyped(text))
                     bar.stopEditing()
+            }
+            function restoreEdit(undoEdit) {
+                // Qt emits textEdited when history restores a real line break.
+                skipLineBreakCleanup = true
+                if (undoEdit)
+                    undo()
+                else
+                    redo()
+                skipLineBreakCleanup = false
+            }
+            function pastePath() {
+                if (fileOps.clipboardHasPathList())
+                    backend.showMessage(qsTr("Paste one path at a time."))
+                else
+                    paste()
+            }
+            Keys.onPressed: (event) => {
+                if (event.matches(StandardKey.Paste)) {
+                    pastePath()
+                    event.accepted = true
+                    return
+                }
+                const undoEdit = event.matches(StandardKey.Undo)
+                if (!undoEdit && !event.matches(StandardKey.Redo))
+                    return
+                restoreEdit(undoEdit)
+                event.accepted = true
+            }
+            ContextMenu.onRequested: {
+                const menu = ContextMenu.menu
+                if (!menu)
+                    return
+                editMenu = menu
+                for (let i = 0; i < menu.count; ++i) {
+                    const action = menu.actionAt(i)
+                    if (!action)
+                        continue
+                    const shortcut = String(action.shortcut)
+                    const replacement = shortcut === String(undoAction.shortcut) ? undoAction
+                        : shortcut === String(redoAction.shortcut) ? redoAction
+                        : shortcut === String(pasteAction.shortcut) ? pasteAction : null
+                    if (replacement && action !== replacement) {
+                        menu.removeAction(action)
+                        menu.insertAction(i, replacement)
+                    }
+                }
+            }
+            Action {
+                id: undoAction
+                text: qsTr("Undo")
+                icon.name: "edit-undo"
+                icon.width: 24
+                icon.height: 24
+                shortcut: StandardKey.Undo
+                enabled: pathField.canUndo && (bar.editing || pathField.editMenu?.visible === true)
+                onTriggered: pathField.restoreEdit(true)
+            }
+            Action {
+                id: redoAction
+                text: qsTr("Redo")
+                icon.name: "edit-redo"
+                icon.width: 24
+                icon.height: 24
+                shortcut: StandardKey.Redo
+                enabled: pathField.canRedo && (bar.editing || pathField.editMenu?.visible === true)
+                onTriggered: pathField.restoreEdit(false)
+            }
+            Action {
+                id: pasteAction
+                text: qsTr("Paste")
+                icon.name: "edit-paste"
+                icon.width: 24
+                icon.height: 24
+                shortcut: StandardKey.Paste
+                enabled: bar.editing || pathField.editMenu?.visible === true
+                onTriggered: pathField.pastePath()
             }
             Keys.onEscapePressed: bar.stopEditing()
             Keys.onTabPressed: {
