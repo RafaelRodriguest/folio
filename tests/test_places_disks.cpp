@@ -360,7 +360,11 @@ private slots:
         QCOMPARE(places.pin(home.filePath("Work/folio")), QString());
         QVERIFY(places.isPinned(home.filePath("Work/folio")));
         QCOMPARE(places.pinned().size(), 2);
-        QVERIFY(!places.pin(home.filePath("Downloads")).isEmpty()); // already under Home
+        // Home's folders can be pinned too: the pin shows, and Home keeps it.
+        QCOMPARE(places.pin(home.filePath("Downloads")), QString());
+        QVERIFY(places.isPinned(home.filePath("Downloads")));
+        places.unpin(home.filePath("Downloads"));
+        QVERIFY(!places.isPinned(home.filePath("Downloads")));
         // Hidden folders in home aren't listed under Home, so they can be
         // pinned.
         QCOMPARE(places.pin(home.filePath(".config")), QString());
@@ -373,7 +377,7 @@ private slots:
         QVERIFY(file.open(QIODevice::ReadOnly));
         const QByteArray saved = file.readAll();
         QVERIFY(saved.contains("sftp://studio/srv"));
-        QVERIFY(saved.contains("Downloads"));
+        QVERIFY(!saved.contains("Downloads"));
         QVERIFY(saved.contains("Work/folio"));
         QVERIFY(!saved.contains("Work/hype"));
         QFile legacyFile(bookmarks);
@@ -598,7 +602,8 @@ private slots:
         places.showInHome(home.filePath("golang"));
         QCOMPARE(names(places), QStringList({"Dropbox", "Elsewhere", "Golang", "Work"}));
         QVERIFY(!places.hiddenFromHome(home.filePath("golang")));
-        QCOMPARE(places.pinned().size(), 0);
+        // The pin stays too: the folder is in Home and in Pinned.
+        QCOMPARE(places.pinned().size(), 1);
 
 
         // A name is kept whole, whatever it has in it: hiding one with a
