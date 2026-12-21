@@ -470,7 +470,15 @@ QString Places::pin(const QString &path) {
     QList<FolioBookmark> bookmarks = readBookmarks(&readable);
     if (!readable)
         return tr("Couldn't save the pin to %1.").arg(bookmarksPath());
-    bookmarks << FolioBookmark{QString::fromUtf8(QUrl::fromLocalFile(clean).toEncoded()), clean, {}, true};
+    // A seeded Home folder already has a bookmark: mark it, so movePin() and
+    // parseBookmarks() see the same entry instead of a hidden twin.
+    auto existing = std::find_if(bookmarks.begin(), bookmarks.end(), [&](const FolioBookmark &entry) {
+        return entry.localPath == clean;
+    });
+    if (existing != bookmarks.end())
+        existing->pinned = true;
+    else
+        bookmarks << FolioBookmark{QString::fromUtf8(QUrl::fromLocalFile(clean).toEncoded()), clean, {}, true};
     if (!writeBookmarks(bookmarks))
         return tr("Couldn't save the pin to %1.").arg(bookmarksPath());
     refreshPinned();

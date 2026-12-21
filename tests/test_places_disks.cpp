@@ -340,6 +340,34 @@ private slots:
         QCOMPARE(changed.count(), 1);
     }
 
+    void placesPinSeededHomeFolderOnce()
+    {
+        QTemporaryDir home;
+        for (const char *dir : {"Work/folio", "Downloads"})
+            QDir(home.path()).mkpath(dir);
+        const QString bookmarks = home.filePath(".config/gtk-3.0/bookmarks");
+        QDir().mkpath(QFileInfo(bookmarks).absolutePath());
+        // Downloads is an Omarchy seeded folder: listed under Home, not pinned.
+        write(bookmarks, QUrl::fromLocalFile(home.filePath("Downloads")).toEncoded() + " Downloads\n");
+
+        Places places(home.path());
+        QCOMPARE(places.pin(home.filePath("Work/folio")), QString());
+        QCOMPARE(places.pin(home.filePath("Downloads")), QString());
+        QCOMPARE(places.pinned().size(), 2);
+        // Pinning the seeded folder marks its one bookmark, not a second copy.
+        QFile file(home.filePath(".config/folio/bookmarks.json"));
+        QVERIFY(file.open(QIODevice::ReadOnly));
+        QCOMPARE(QJsonDocument::fromJson(file.readAll()).array().size(), 2);
+        file.close();
+
+        // Downloads sits first in the saved order, so it shows first; moving
+        // folio up above it must change what the sidebar shows.
+        QCOMPARE(places.pinned().at(0).toMap().value("path").toString(), home.filePath("Downloads"));
+        QVERIFY(places.movePin(home.filePath("Work/folio"), home.filePath("Downloads")));
+        QCOMPARE(places.pinned().at(0).toMap().value("path").toString(), home.filePath("Work/folio"));
+        QCOMPARE(places.pinned().at(1).toMap().value("path").toString(), home.filePath("Downloads"));
+    }
+
     void placesPinFoldersAsFolioBookmarks()
     {
         QTemporaryDir home;
